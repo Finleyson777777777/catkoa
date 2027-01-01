@@ -286,6 +286,7 @@ let messagesLeft = 52;
 let currentSkin = 'default';
 let roomListener = null;
 let msgListener = null;
+let lastRenderedKey = null;
 
 const skins = [
   { id:'default', name:'Dark', price:0, css:{'--bg':'#212121','--bg2':'#2f2f2f','--bg3':'#3a3a3a','--text':'#ececec','--text2':'#b4b4b4','--accent':'#10a37f','--accent2':'#1a7f64','--user-bubble':'#2f2f2f','--ai-bubble':'#212121','--border':'#444','--input-bg':'#2f2f2f'} },
@@ -359,6 +360,8 @@ function enterChat(){
   document.getElementById('landing').style.display = 'none';
   document.getElementById('chatView').style.display = 'flex';
   document.getElementById('roomBadge').textContent = roomCode;
+  lastRenderedKey = null;
+  document.getElementById('chat').innerHTML = '<div style="text-align:center;color:var(--text2);padding:40px;font-size:14px;">Loading...</div>';
 
   if(isCreator){
     document.getElementById('ptsStat').style.display = 'flex';
@@ -370,7 +373,6 @@ function enterChat(){
     document.getElementById('msgInput').placeholder = 'Type as CatKOA...';
   }
 
-  // Listen to room state
   const roomRef = db.ref('rooms/' + roomCode);
   roomListener = roomRef.on('value', snap => {
     const data = snap.val() || {};
@@ -384,7 +386,6 @@ function enterChat(){
     updateStats();
   });
 
-  // Listen to messages
   const msgsRef = db.ref('rooms/' + roomCode + '/messages');
   msgListener = msgsRef.on('value', snap => {
     const msgs = snap.val() || {};
@@ -396,6 +397,7 @@ function leaveRoom(){
   if(msgListener){ db.ref('rooms/' + roomCode + '/messages').off('value', msgListener); msgListener = null; }
   if(roomListener){ db.ref('rooms/' + roomCode).off('value', roomListener); roomListener = null; }
   roomCode = null; isCreator = false; aiMode = true; myUid = null;
+  lastRenderedKey = null;
   document.getElementById('chatView').style.display = 'none';
   document.getElementById('landing').style.display = 'flex';
   document.getElementById('chat').innerHTML = '';
@@ -444,32 +446,44 @@ function toggleAIMode(){
 
 function renderMessages(msgs){
   const chat = document.getElementById('chat');
-  chat.innerHTML = '';
   const keys = Object.keys(msgs).sort((a,b) => (msgs[a].ts||0) - (msgs[b].ts||0));
-  keys.forEach(k => {
-    const m = msgs[k];
-    const row = document.createElement('div');
-    row.className = `msg-row ${m.role === 'ai' ? 'ai-row' : 'user-row'}`;
 
-    const avatar = document.createElement('div');
-    if(m.role === 'ai'){
-      avatar.className = 'avatar';
-      avatar.innerHTML = '<img src="Logo.png" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" onerror="this.parentElement.classList.add(\'placeholder\');this.parentElement.innerHTML=\'🐱\'">';
-    } else {
-      avatar.className = 'avatar placeholder';
-      avatar.textContent = '👤';
-    }
-
-    const bubble = document.createElement('div');
-    bubble.className = `msg ${m.role}`;
-    const label = m.role === 'ai' ? 'CatKOA' : (isCreator ? 'Visitor' : 'You');
-    bubble.innerHTML = `<div class="label">${label}</div>${(m.text||'').replace(/</g,'&lt;')}`;
-
-    row.appendChild(avatar);
-    row.appendChild(bubble);
-    chat.appendChild(row);
-  });
+  if(!lastRenderedKey){
+    chat.innerHTML = '';
+    keys.forEach(k => appendMsg(msgs[k]));
+    lastRenderedKey = keys.length > 0 ? keys[keys.length-1] : null;
+  } else {
+    const lastTs = msgs[lastRenderedKey]?.ts || 0;
+    keys.forEach(k => {
+      if((msgs[k].ts||0) > lastTs) appendMsg(msgs[k]);
+    });
+    if(keys.length > 0) lastRenderedKey = keys[keys.length-1];
+  }
   chat.scrollTop = chat.scrollHeight;
+}
+
+function appendMsg(m){
+  const chat = document.getElementById('chat');
+  const row = document.createElement('div');
+  row.className = `msg-row ${m.role === 'ai' ? 'ai-row' : 'user-row'}`;
+
+  const avatar = document.createElement('div');
+  if(m.role === 'ai'){
+    avatar.className = 'avatar';
+    avatar.innerHTML = '<img src="Logo.png" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" onerror="this.parentElement.classList.add(\'placeholder\');this.parentElement.innerHTML=\'🐱\'">';
+  } else {
+    avatar.className = 'avatar placeholder';
+    avatar.textContent = '👤';
+  }
+
+  const bubble = document.createElement('div');
+  bubble.className = `msg ${m.role}`;
+  const label = m.role === 'ai' ? 'CatKOA' : (isCreator ? 'Visitor' : 'You');
+  bubble.innerHTML = `<div class="label">${label}</div>${(m.text||'').replace(/</g,'&lt;')}`;
+
+  row.appendChild(avatar);
+  row.appendChild(bubble);
+  chat.appendChild(row);
 }
 
 function updateStats(){
