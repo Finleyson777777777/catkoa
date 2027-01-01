@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CatKOA</title>
+<style>
+:root {
+  --bg: #212121; --bg2: #2f2f2f; --bg3: #3a3a3a;
+  --text: #ececec; --text2: #b4b4b4;
+  --accent: #10a37f; --accent2: #1a7f64;
+  --user-bubble: #2f2f2f; --ai-bubble: #212121;
+  --border: #444; --input-bg: #2f2f2f;
+  --shadow: rgba(0,0,0,.4);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg); color: var(--text);
+  height: 100vh; display:flex; flex-direction:column; overflow:hidden;
+  transition: background .4s, color .4s;
+}
+
+#landing {
+  flex:1; display:flex; align-items:center; justify-content:center;
+  flex-direction:column; gap:20px; padding:20px; overflow-y:auto;
+}
+#landing h1 { font-size:32px; display:flex; align-items:center; gap:10px; }
+#landing h1 img { width:40px; height:40px; border-radius:8px; animation:pulse 3s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.06)} }
+.landing-box {
+  background:var(--bg2); border:1px solid var(--border);
+  border-radius:14px; padding:24px; width:100%; max-width:340px;
+  display:flex; flex-direction:column; gap:12px;
+}
+.landing-box input {
+  background:var(--bg3); border:1px solid var(--border);
+  border-radius:8px; padding:12px 14px; color:var(--text);
+  font-size:15px; outline:none; text-align:center; letter-spacing:2px;
+}
+.landing-box input:focus { border-color:var(--accent); }
+.landing-btn {
+  background:var(--accent); color:#fff; border:none;
+  padding:12px; border-radius:8px; font-size:15px;
+  font-weight:600; cursor:pointer; transition:background .2s;
+}
+.landing-btn:hover { background:var(--accent2); }
+.landing-btn.secondary { background:var(--bg3); color:var(--text2); }
+.landing-btn.secondary:hover { background:var(--border); }
+.landing-divider { text-align:center; color:var(--text2); font-size:12px; }
+.status-text { font-size:12px; color:var(--text2); text-align:center; min-height:16px; word-break:break-all; }
+
+header {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:12px 20px; background:var(--bg2);
+  border-bottom:1px solid var(--border); z-index:10;
+}
+.logo-area { display:flex; align-items:center; gap:10px; }
+.logo-area img { width:36px; height:36px; border-radius:8px; animation:pulse 3s ease-in-out infinite; }
+.logo-area span { font-size:18px; font-weight:600; }
+.stats { display:flex; gap:14px; align-items:center; font-size:13px; color:var(--text2); }
+.stat { display:flex; align-items:center; gap:4px; }
+.stat .val { color:var(--text); font-weight:600; }
+.btn-skin, .btn-leave {
+  background:var(--accent); color:#fff; border:none;
+  padding:6px 12px; border-radius:6px; cursor:pointer;
+  font-size:12px; font-weight:500; transition:background .2s;
+}
+.btn-skin:hover { background:var(--accent2); }
+.btn-leave { background:#c0392b; }
+.btn-leave:hover { background:#a93226; }
+.room-code-badge {
+  font-size:11px; background:var(--bg3); padding:3px 8px;
+  border-radius:4px; cursor:pointer; color:var(--text2);
+}
+.room-code-badge:hover { color:var(--text); }
+
+#chat {
+  flex:1; overflow-y:auto; padding:24px 20px;
+  display:flex; flex-direction:column; gap:14px; scroll-behavior:smooth;
+}
+.msg-row {
+  display:flex; align-items:flex-start; gap:10px;
+  animation:slideIn .3s ease-out;
+}
+.msg-row.user-row { flex-direction:row-reverse; }
+@keyframes slideIn { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+.avatar {
+  width:32px; height:32px; border-radius:50%;
+  object-fit:cover; flex-shrink:0;
+  border:2px solid var(--border);
+}
+.avatar.placeholder {
+  background:var(--bg3); display:flex; align-items:center; justify-content:center;
+  font-size:14px;
+}
+.msg {
+  max-width:75%; padding:12px 16px; border-radius:16px;
+  line-height:1.5; font-size:15px;
+  word-wrap:break-word;
+}
+.msg.user {
+  background:var(--user-bubble); border-bottom-right-radius:4px;
+}
+.msg.ai {
+  background:var(--bg2); border:1px solid var(--border); border-bottom-left-radius:4px;
+}
+.msg .label {
+  font-size:11px; font-weight:600; color:var(--text2);
+  margin-bottom:4px; text-transform:uppercase; letter-spacing:.5px;
+}
+
+.toast {
+  position:fixed; top:70px; right:20px; background:var(--accent); color:#fff;
+  padding:10px 18px; border-radius:10px; font-size:14px; font-weight:600;
+  z-index:100; animation:toastIn .3s ease-out, toastOut .3s ease-in 1.8s forwards;
+  box-shadow:0 4px 20px var(--shadow);
+}
+@keyframes toastIn { from{opacity:0;transform:translateX(40px)} to{opacity:1;transform:translateX(0)} }
+@keyframes toastOut { to{opacity:0;transform:translateY(-10px)} }
+
+.input-area { padding:16px 20px 20px; background:var(--bg); border-top:1px solid var(--border); }
+.input-wrap {
+  display:flex; align-items:center; gap:10px;
+  background:var(--input-bg); border:1px solid var(--border);
+  border-radius:14px; padding:6px 8px 6px 16px; transition:border-color .2s;
+}
+.input-wrap:focus-within { border-color:var(--accent); }
+.input-wrap.ai-mode { border-color:#e6a23c; }
+.input-wrap input {
+  flex:1; background:none; border:none; outline:none;
+  color:var(--text); font-size:15px; padding:8px 0;
+}
+.input-wrap input::placeholder { color:var(--text2); }
+.btn-send {
+  background:var(--accent); border:none; width:36px; height:36px;
+  border-radius:10px; cursor:pointer; display:flex;align-items:center;justify-content:center;
+  transition:background .2s, transform .1s;
+}
+.btn-send:active { transform:scale(.92); }
+.btn-send svg { fill:#fff; width:18px; }
+.mode-badge { font-size:11px; font-weight:600; color:#e6a23c; white-space:nowrap; display:none; }
+.input-wrap.ai-mode .mode-badge { display:block; }
+.ai-toggle {
+  font-size:11px; padding:4px 10px; border-radius:6px;
+  border:1px solid #e6a23c; background:transparent; color:#e6a23c;
+  cursor:pointer; white-space:nowrap; transition:background .2s;
+}
+.ai-toggle.active { background:#e6a23c; color:#000; }
+
+.modal-overlay {
+  position:fixed; inset:0; background:rgba(0,0,0,.6);
+  display:none; align-items:center; justify-content:center; z-index:200;
+  animation:fadeIn .2s;
+}
+.modal-overlay.open { display:flex; }
+@keyframes fadeIn { from{opacity:0} to{opacity:1} }
+.modal {
+  background:var(--bg2); border:1px solid var(--border);
+  border-radius:16px; padding:28px; width:90%; max-width:420px;
+  animation:modalIn .3s ease-out;
+}
+@keyframes modalIn { from{transform:scale(.92);opacity:0} to{transform:scale(1);opacity:1} }
+.modal h2 { font-size:18px; margin-bottom:18px; }
+.skin-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.skin-card {
+  border:2px solid var(--border); border-radius:12px; padding:14px;
+  cursor:pointer; transition:border-color .2s, transform .15s; text-align:center;
+}
+.skin-card:hover { transform:translateY(-2px); }
+.skin-card.active { border-color:var(--accent); }
+.skin-card .swatch { height:40px; border-radius:8px; margin-bottom:8px; }
+.skin-card .name { font-size:13px; font-weight:600; margin-bottom:4px; }
+.skin-card .price { font-size:12px; color:var(--text2); }
+.skin-card .price.free { color:var(--accent); }
+.modal-close {
+  margin-top:18px; width:100%; padding:10px;
+  background:var(--bg3); border:none; color:var(--text);
+  border-radius:8px; cursor:pointer; font-size:14px;
+}
+.buy-rows { margin:16px 0; }
+.buy-row {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:12px 16px; background:var(--bg3); border-radius:10px;
+  margin-bottom:8px; cursor:pointer; transition:background .2s;
+}
+.buy-row:hover { background:var(--border); }
+.buy-row .amount { font-weight:600; }
+.buy-row .cost { color:var(--accent); font-weight:600; font-size:14px; }
+</style>
+</head>
+<body>
+
+<div id="landing">
+  <h1><img src="Logo.png" alt="" onerror="this.style.display='none'"> CatKOA</h1>
+  <div class="landing-box">
+    <button class="landing-btn" onclick="createRoom()">Create Server (I am the AI)</button>
+    <div class="status-text" id="statusText"></div>
+    <div class="landing-divider">— or join —</div>
+    <input id="joinCode" placeholder="Enter code" maxlength="20" style="text-transform:lowercase">
+    <button class="landing-btn secondary" onclick="joinRoom()">Join as Visitor</button>
+  </div>
+</div>
+
+<div id="chatView" style="display:none;flex:1;flex-direction:column;overflow:hidden;">
+  <header>
+    <div class="logo-area">
+      <img src="Logo.png" alt="" onerror="this.style.display='none'">
+      <span>CatKOA</span>
+    </div>
+    <div class="stats">
+      <span class="room-code-badge" id="roomBadge" onclick="copyCode()"></span>
+      <div class="stat" id="ptsStat" style="display:none">🐱 <span class="val" id="pts">0</span></div>
+      <div class="stat" id="msgsStat">💬 <span class="val" id="msgs">52</span></div>
+      <button class="btn-skin" id="skinBtn" onclick="openShop()" style="display:none">Skins</button>
+      <button class="btn-leave" onclick="leaveRoom()">Leave</button>
+    </div>
+  </header>
+
+  <div id="chat"></div>
+
+  <div class="input-area">
+    <div class="input-wrap" id="inputWrap">
+      <span class="mode-badge">🐱 AI MODE</span>
+      <button class="ai-toggle" id="aiToggle" style="display:none" onclick="toggleAIMode()">🐱 AI</button>
+      <input id="msgInput" placeholder="Message CatKOA..." onkeydown="if(event.key==='Enter')handleSend()">
+      <button class="btn-send" onclick="handleSend()">
+        <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="skinModal">
+  <div class="modal">
+    <h2>🎨 Skins</h2>
+    <div class="skin-grid" id="skinGrid"></div>
+    <button class="modal-close" onclick="closeShop()">Close</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="buyModal">
+  <div class="modal" style="text-align:center">
+    <h2>💬 Buy Messages</h2>
+    <p style="color:var(--text2);font-size:13px;margin-bottom:8px">You're out of messages!</p>
+    <div class="buy-rows">
+      <div class="buy-row" onclick="buyMsgs(10,30)"><span class="amount">+10</span><span class="cost">30 🐱</span></div>
+      <div class="buy-row" onclick="buyMsgs(25,60)"><span class="amount">+25</span><span class="cost">60 🐱</span></div>
+      <div class="buy-row" onclick="buyMsgs(50,100)"><span class="amount">+50</span><span class="cost">100 🐱</span></div>
+    </div>
+    <button class="modal-close" onclick="closeBuy()">Close</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+<script>
+let peer = null;
+let isCreator = false;
+let aiMode = true;
+let points = 0;
+let messagesLeft = 52;
+let currentSkin = 'default';
+let connections = {};
+let roomCode = null;
+
+const skins = [
+  { id:'default', name:'Dark', price:0, css:{'--bg':'#212121','--bg2':'#2f2f2f','--bg3':'#3a3a3a','--text':'#ececec','--text2':'#b4b4b4','--accent':'#10a37f','--accent2':'#1a7f64','--user-bubble':'#2f2f2f','--ai-bubble':'#212121','--border':'#444','--input-bg':'#2f2f2f'} },
+  { id:'light', name:'Light', price:25, css:{'--bg':'#ffffff','--bg2':'#f5f5f5','--bg3':'#e8e8e8','--text':'#1a1a1a','--text2':'#666','--accent':'#10a37f','--accent2':'#0d8a6a','--user-bubble':'#f0f0f0','--ai-bubble':'#fff','--border':'#ddd','--input-bg':'#f5f5f5'} },
+  { id:'ocean', name:'Ocean', price:40, css:{'--bg':'#0a1628','--bg2':'#112240','--bg3':'#1a3358','--text':'#ccd6f6','--text2':'#8892b0','--accent':'#64ffda','--accent2':'#4dd9c0','--user-bubble':'#112240','--ai-bubble':'#0a1628','--border':'#1a3358','--input-bg':'#112240'} },
+  { id:'sunset', name:'Sunset', price:55, css:{'--bg':'#1a0a2e','--bg2':'#2d1b4e','--bg3':'#3d2566','--text':'#f5e6ff','--text2':'#b39ddb','--accent':'#ff6b9d','--accent2':'#e0558a','--user-bubble':'#2d1b4e','--ai-bubble':'#1a0a2e','--border':'#3d2566','--input-bg':'#2d1b4e'} },
+  { id:'matrix', name:'Matrix', price:70, css:{'--bg':'#000000','--bg2':'#0a0a0a','--bg3':'#111111','--text':'#00ff41','--text2':'#008f11','--accent':'#00ff41','--accent2':'#00cc33','--user-bubble':'#0a0a0a','--ai-bubble':'#000','--border':'#003300','--input-bg':'#0a0a0a'} },
+  { id:'pink', name:'Bubblegum', price:85, css:{'--bg':'#fff0f5','--bg2':'#ffe4ef','--bg3':'#ffd0e0','--text':'#4a0028','--text2':'#993366','--accent':'#ff69b4','--accent2':'#e055a0','--user-bubble':'#ffe4ef','--ai-bubble':'#fff0f5','--border':'#ffcce0','--input-bg':'#ffe4ef'} },
+];
+
+function createRoom(){
+  const code = 'catkoa-' + Math.random().toString(36).slice(2, 8);
+  document.getElementById('statusText').textContent = 'Starting...';
+
+  peer = new Peer(code);
+
+  peer.on('open', () => {
+    isCreator = true;
+    aiMode = true;
+    roomCode = code;
+    document.getElementById('statusText').textContent = '✅ You are CatKOA! Code: ' + code;
+    enterChat();
+  });
+
+  peer.on('connection', conn => {
+    connections[conn.peer] = conn;
+    conn.on('open', () => {
+      conn.send({ type: 'state', points, messagesLeft, skin: currentSkin });
+    });
+    conn.on('data', data => {
+      if(data.type === 'userMsg'){
+        addMsg('user', data.text);
+        messagesLeft--;
+        updateStats();
+        broadcastState();
+        if(messagesLeft <= 0) broadcastMsg({ type: 'outOfMsgs' });
+      }
+    });
+    conn.on('close', () => { delete connections[conn.peer]; });
+  });
+
+  peer.on('error', err => {
+    document.getElementById('statusText').textContent = 'Error: ' + err.type;
+  });
+}
+
+function joinRoom(){
+  const code = document.getElementById('joinCode').value.trim();
+  if(!code) return;
+
+  isCreator = false;
+  aiMode = false;
+  roomCode = code;
+  peer = new Peer();
+
+  peer.on('open', () => {
+    const conn = peer.connect(code, { reliable: true });
+    conn.on('open', () => {
+      enterChat();
+      conn.send({ type: 'joined' });
+    });
+    conn.on('data', data => {
+      if(data.type === 'state'){
+        points = data.points;
+        messagesLeft = data.messagesLeft;
+        if(data.skin && data.skin !== currentSkin){
+          currentSkin = data.skin;
+          applySkinCSS(currentSkin);
+        }
+        updateStats();
+      }
+      if(data.type === 'aiMsg') addMsg('ai', data.text);
+      if(data.type === 'userMsg') addMsg('user', data.text);
+      if(data.type === 'outOfMsgs') openBuy();
+    });
+    conn.on('close', () => {
+      showToast('Disconnected');
+      leaveRoom();
+    });
+  });
+
+  peer.on('error', err => {
+    if(err.type === 'peer-unavailable') alert('Server not found.');
+    else alert('Error: ' + err.type);
+  });
+}
+
+function enterChat(){
+  document.getElementById('landing').style.display = 'none';
+  document.getElementById('chatView').style.display = 'flex';
+  document.getElementById('roomBadge').textContent = roomCode;
+
+  if(isCreator){
+    document.getElementById('ptsStat').style.display = 'flex';
+    document.getElementById('msgsStat').style.display = 'flex';
+    document.getElementById('skinBtn').style.display = 'block';
+    document.getElementById('aiToggle').style.display = 'block';
+    document.getElementById('inputWrap').classList.add('ai-mode');
+    document.getElementById('aiToggle').classList.add('active');
+    document.getElementById('msgInput').placeholder = 'Type as CatKOA...';
+  }
+  addMsg('ai', "Hey! How can I help you today?");
+  updateStats();
+}
+
+function leaveRoom(){
+  if(peer){ peer.destroy(); peer = null; }
+  connections = {};
+  roomCode = null; isCreator = false; aiMode = true;
+  document.getElementById('chatView').style.display = 'none';
+  document.getElementById('landing').style.display = 'flex';
+  document.getElementById('chat').innerHTML = '';
+  document.getElementById('inputWrap').classList.remove('ai-mode');
+  document.getElementById('aiToggle').classList.remove('active');
+  document.getElementById('msgInput').placeholder = 'Message CatKOA...';
+  document.getElementById('statusText').textContent = '';
+}
+
+function copyCode(){
+  navigator.clipboard.writeText(roomCode);
+  showToast('Code copied!');
+}
+
+function handleSend(){
+  const input = document.getElementById('msgInput');
+  const text = input.value.trim();
+  if(!text) return;
+
+  if(isCreator){
+    if(aiMode){
+      addMsg('ai', text);
+      const earned = Math.max(1, Math.floor(30 - text.length * 0.3));
+      points += earned;
+      updateStats();
+      showToast(`+${earned} 🐱 CatPoints`);
+      broadcastMsg({ type: 'aiMsg', text });
+      broadcastState();
+    } else {
+      if(messagesLeft <= 0){ openBuy(); return; }
+      addMsg('user', text);
+      messagesLeft--;
+      updateStats();
+      broadcastMsg({ type: 'userMsg', text });
+      broadcastState();
+    }
+  } else {
+    if(messagesLeft <= 0){ openBuy(); return; }
+    addMsg('user', text);
+    messagesLeft--;
+    updateStats();
+    const conns = peer ? peer.connections : {};
+    for(const id in conns) conns[id].send({ type: 'userMsg', text });
+  }
+
+  input.value = '';
+  input.focus();
+}
+
+function toggleAIMode(){
+  aiMode = !aiMode;
+  document.getElementById('inputWrap').classList.toggle('ai-mode', aiMode);
+  document.getElementById('aiToggle').classList.toggle('active', aiMode);
+  document.getElementById('msgInput').placeholder = aiMode ? 'Type as CatKOA...' : 'Message CatKOA...';
+  document.getElementById('msgInput').focus();
+}
+
+function broadcastMsg(data){
+  for(const id in connections){
+    if(connections[id].open) connections[id].send(data);
+  }
+}
+function broadcastState(){
+  broadcastMsg({ type: 'state', points, messagesLeft, skin: currentSkin });
+}
+
+function addMsg(role, text){
+  const chat = document.getElementById('chat');
+  const row = document.createElement('div');
+  row.className = `msg-row ${role === 'ai' ? 'ai-row' : 'user-row'}`;
+
+  // Avatar
+  const avatar = document.createElement('div');
+  if(role === 'ai'){
+    avatar.className = 'avatar';
+    avatar.innerHTML = '<img src="Logo.png" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" onerror="this.parentElement.classList.add(\'placeholder\');this.parentElement.innerHTML=\'🐱\'">';
+  } else {
+    avatar.className = 'avatar placeholder';
+    avatar.textContent = '👤';
+  }
+
+  // Bubble
+  const bubble = document.createElement('div');
+  bubble.className = `msg ${role}`;
+  const label = role === 'ai' ? 'CatKOA' : (isCreator ? 'You' : 'Visitor');
+  bubble.innerHTML = `<div class="label">${label}</div>${text.replace(/</g,'&lt;')}`;
+
+  row.appendChild(avatar);
+  row.appendChild(bubble);
+  chat.appendChild(row);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function updateStats(){
+  const ptsEl = document.getElementById('pts');
+  const msgsEl = document.getElementById('msgs');
+  if(ptsEl) ptsEl.textContent = points;
+  if(msgsEl) msgsEl.textContent = messagesLeft;
+}
+
+function showToast(text){
+  const t = document.createElement('div');
+  t.className = 'toast'; t.textContent = text;
+  document.body.appendChild(t);
+  setTimeout(()=>t.remove(), 2200);
+}
+
+function openBuy(){ document.getElementById('buyModal').classList.add('open'); }
+function closeBuy(){ document.getElementById('buyModal').classList.remove('open'); }
+function buyMsgs(amount, cost){
+  if(points < cost){ showToast('Not enough CatPoints!'); return; }
+  points -= cost;
+  messagesLeft += amount;
+  updateStats();
+  broadcastState();
+  closeBuy();
+  showToast(`+${amount} messages!`);
+}
+
+function openShop(){ renderSkins(); document.getElementById('skinModal').classList.add('open'); }
+function closeShop(){ document.getElementById('skinModal').classList.remove('open'); }
+function renderSkins(){
+  const grid = document.getElementById('skinGrid');
+  grid.innerHTML = '';
+  skins.forEach(s => {
+    const card = document.createElement('div');
+    card.className = 'skin-card' + (currentSkin===s.id?' active':'');
+    const swatchBg = s.css['--bg2']||'#333';
+    const accentBg = s.css['--accent']||'#10a37f';
+    card.innerHTML = `
+      <div class="swatch" style="background:linear-gradient(135deg,${swatchBg} 60%,${accentBg})"></div>
+      <div class="name">${s.name}</div>
+      <div class="price ${s.price===0?'free':''}">${s.price===0?'Free':s.price+' 🐱'}</div>`;
+    card.onclick = () => applySkin(s);
+    grid.appendChild(card);
+  });
+}
+function applySkin(s){
+  if(currentSkin === s.id) return;
+  if(s.price > points){
+    if(!confirm(`Buy "${s.name}" for ${s.price} CatPoints?`)) return;
+    if(points < s.price){ showToast('Not enough!'); return; }
+    points -= s.price;
+  }
+  currentSkin = s.id;
+  applySkinCSS(s.id);
+  renderSkins();
+  broadcastState();
+  showToast(`${s.name} skin applied!`);
+}
+function applySkinCSS(id){
+  const s = skins.find(x=>x.id===id);
+  if(!s) return;
+  const r = document.documentElement.style;
+  Object.entries(s.css).forEach(([k,v]) => r.setProperty(k,v));
+}
+</script>
+</body>
+</html>   
