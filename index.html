@@ -77,12 +77,6 @@ header {
 .btn-skin:hover { background:var(--accent2); }
 .btn-leave { background:#c0392b; }
 .btn-leave:hover { background:#a93226; }
-.conn-dot {
-  width:8px; height:8px; border-radius:50%;
-  background:#e74c3c; display:inline-block;
-}
-.conn-dot.online { background:#2ecc71; }
-.conn-label { font-size:11px; color:var(--text2); }
 
 #chat {
   flex:1; overflow-y:auto; padding:24px 20px;
@@ -191,11 +185,6 @@ header {
 .buy-row:hover { background:var(--border); }
 .buy-row .amount { font-weight:600; }
 .buy-row .cost { color:var(--accent); font-weight:600; font-size:14px; }
-.error-banner {
-  background:#c0392b; color:#fff; padding:10px 16px;
-  font-size:13px; text-align:center; display:none;
-}
-.error-banner.show { display:block; }
 </style>
 </head>
 <body>
@@ -212,21 +201,20 @@ header {
       </div>
     </div>
     <div class="landing-divider">— or join —</div>
-    <input id="joinCode" placeholder="Enter code" maxlength="10" style="text-transform:lowercase;letter-spacing:4px">
+    <input id="joinCode" placeholder="Enter code" maxlength="6" style="text-transform:lowercase;letter-spacing:4px">
     <button class="landing-btn secondary" onclick="joinRoom()">Join as Visitor</button>
     <div class="status-text" id="joinStatus"></div>
   </div>
 </div>
 
 <div id="chatView" style="display:none;flex:1;flex-direction:column;overflow:hidden;">
-  <div class="error-banner" id="errorBanner"></div>
   <header>
     <div class="logo-area">
       <img src="Logo.png" alt="" onerror="this.style.display='none'">
       <span>CatKOA</span>
     </div>
     <div class="stats">
-      <div class="stat"><span class="conn-dot" id="connDot"></span><span class="conn-label" id="connLabel">offline</span></div>
+      <span style="font-size:11px;background:var(--bg3);padding:3px 8px;border-radius:4px;cursor:pointer;color:var(--text2)" onclick="copyCode()" id="roomBadge"></span>
       <div class="stat" id="ptsStat" style="display:none">🐱 <span class="val" id="pts">0</span></div>
       <div class="stat" id="msgsStat">💬 <span class="val" id="msgs">52</span></div>
       <button class="btn-skin" id="skinBtn" onclick="openShop()" style="display:none">Skins</button>
@@ -269,17 +257,35 @@ header {
   </div>
 </div>
 
-<script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
 <script>
-let peer = null;
+// ═══════════════════════════════════════════════════════
+// PASTE YOUR FIREBASE CONFIG HERE (replace the whole block)
+// ═══════════════════════════════════════════════════════
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+  projectId: "YOUR_PROJECT",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "000000000000",
+  appId: "1:000000000000:web:xxxx"
+};
+// ═══════════════════════════════════════════════════════
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+let roomCode = null;
 let isCreator = false;
+let myUid = null;
 let aiMode = true;
 let points = 0;
 let messagesLeft = 52;
 let currentSkin = 'default';
-let connections = {};
-let roomCode = null;
-let visitorConn = null;
+let roomListener = null;
+let msgListener = null;
 
 const skins = [
   { id:'default', name:'Dark', price:0, css:{'--bg':'#212121','--bg2':'#2f2f2f','--bg3':'#3a3a3a','--text':'#ececec','--text2':'#b4b4b4','--accent':'#10a37f','--accent2':'#1a7f64','--user-bubble':'#2f2f2f','--ai-bubble':'#212121','--border':'#444','--input-bg':'#2f2f2f'} },
@@ -297,72 +303,28 @@ function genCode(){
   return c;
 }
 
-function setConn(online){
-  const dot = document.getElementById('connDot');
-  const label = document.getElementById('connLabel');
-  if(dot) dot.className = 'conn-dot' + (online ? ' online' : '');
-  if(label) label.textContent = online ? 'online' : 'offline';
-}
-
-function showError(msg){
-  const b = document.getElementById('errorBanner');
-  if(b){ b.textContent = msg; b.classList.add('show'); }
-}
-function clearError(){
-  const b = document.getElementById('errorBanner');
-  if(b) b.classList.remove('show');
-}
-
 function createRoom(){
   const code = genCode();
-  document.getElementById('statusText').textContent = 'Starting server...';
+  myUid = 'creator_' + Date.now() + '_' + Math.random().toString(36).slice(2,8);
+  isCreator = true;
+  aiMode = true;
+  roomCode = code;
 
-  peer = new Peer(code);
+  const roomData = {
+    creator: myUid,
+    points: 0,
+    messagesLeft: 52,
+    skin: 'default',
+    createdAt: Date.now()
+  };
 
-  peer.on('open', () => {
-    isCreator = true;
-    aiMode = true;
-    roomCode = code;
+  db.ref('rooms/' + code).set(roomData).then(() => {
     document.getElementById('statusText').textContent = '✅ You are CatKOA!';
     document.getElementById('codeBox').style.display = 'block';
     document.getElementById('codeText').textContent = code;
-    setConn(true);
     enterChat();
-  });
-
-  peer.on('connection', conn => {
-    connections[conn.peer] = conn;
-    conn.on('open', () => {
-      conn.send({ type: 'state', points, messagesLeft, skin: currentSkin });
-      showToast('Visitor connected!');
-    });
-    conn.on('data', data => {
-      if(data.type === 'userMsg'){
-        addMsg('user', data.text);
-        messagesLeft--;
-        updateStats();
-        broadcastState();
-        if(messagesLeft <= 0) broadcastMsg({ type: 'outOfMsgs' });
-      }
-    });
-    conn.on('close', () => {
-      delete connections[conn.peer];
-      showToast('Visitor left');
-    });
-    conn.on('error', () => { delete connections[conn.peer]; });
-  });
-
-  peer.on('disconnected', () => {
-    setConn(false);
-    showError('Connection lost. Click "Leave" and try again.');
-  });
-
-  peer.on('error', err => {
-    if(err.type === 'unavailable-id'){
-      document.getElementById('statusText').textContent = 'Code taken, try again.';
-    } else {
-      document.getElementById('statusText').textContent = 'Error: ' + err.type;
-    }
+  }).catch(err => {
+    document.getElementById('statusText').textContent = 'Error: ' + err.message;
   });
 }
 
@@ -371,70 +333,32 @@ function joinRoom(){
   if(!code){ document.getElementById('joinStatus').textContent = 'Enter a code first'; return; }
 
   document.getElementById('joinStatus').textContent = 'Connecting...';
-
+  myUid = 'visitor_' + Date.now() + '_' + Math.random().toString(36).slice(2,8);
   isCreator = false;
   aiMode = false;
   roomCode = code;
 
-  if(peer) peer.destroy();
-  peer = new Peer();
-
-  peer.on('open', () => {
-    visitorConn = peer.connect(code, { reliable: true });
-
-    visitorConn.on('open', () => {
-      document.getElementById('joinStatus').textContent = '';
-      setConn(true);
-      clearError();
-      enterChat();
-      visitorConn.send({ type: 'joined' });
-    });
-
-    visitorConn.on('data', data => {
-      if(data.type === 'state'){
-        points = data.points;
-        messagesLeft = data.messagesLeft;
-        if(data.skin && data.skin !== currentSkin){
-          currentSkin = data.skin;
-          applySkinCSS(currentSkin);
-        }
-        updateStats();
-      }
-      if(data.type === 'aiMsg') addMsg('ai', data.text);
-      if(data.type === 'userMsg') addMsg('user', data.text);
-      if(data.type === 'outOfMsgs') openBuy();
-    });
-
-    visitorConn.on('close', () => {
-      setConn(false);
-      showError('Server disconnected. Is the creator still online?');
-    });
-
-    visitorConn.on('error', () => {
-      setConn(false);
-      document.getElementById('joinStatus').textContent = 'Failed to connect. Check the code.';
-    });
-  });
-
-  peer.on('error', err => {
-    if(err.type === 'peer-unavailable'){
-      document.getElementById('joinStatus').textContent = '❌ Server not found. Is the creator online?';
-      setConn(false);
-    } else {
-      document.getElementById('joinStatus').textContent = '❌ Error: ' + err.type;
-      setConn(false);
+  db.ref('rooms/' + code).once('value').then(snap => {
+    if(!snap.exists()){
+      document.getElementById('joinStatus').textContent = '❌ Server not found.';
+      return;
     }
-  });
-
-  peer.on('disconnected', () => {
-    setConn(false);
-    showError('Connection lost.');
+    const room = snap.val();
+    if(room.creator === myUid){
+      isCreator = true;
+      aiMode = true;
+    }
+    document.getElementById('joinStatus').textContent = '';
+    enterChat();
+  }).catch(err => {
+    document.getElementById('joinStatus').textContent = '❌ Error: ' + err.message;
   });
 }
 
 function enterChat(){
   document.getElementById('landing').style.display = 'none';
   document.getElementById('chatView').style.display = 'flex';
+  document.getElementById('roomBadge').textContent = roomCode;
 
   if(isCreator){
     document.getElementById('ptsStat').style.display = 'flex';
@@ -445,16 +369,33 @@ function enterChat(){
     document.getElementById('aiToggle').classList.add('active');
     document.getElementById('msgInput').placeholder = 'Type as CatKOA...';
   }
-  addMsg('ai', "Hey! How can I help you today?");
-  updateStats();
+
+  // Listen to room state
+  const roomRef = db.ref('rooms/' + roomCode);
+  roomListener = roomRef.on('value', snap => {
+    const data = snap.val() || {};
+    points = data.points || 0;
+    messagesLeft = data.messagesLeft || 0;
+    const skinId = data.skin || 'default';
+    if(skinId !== currentSkin){
+      currentSkin = skinId;
+      applySkinCSS(skinId);
+    }
+    updateStats();
+  });
+
+  // Listen to messages
+  const msgsRef = db.ref('rooms/' + roomCode + '/messages');
+  msgListener = msgsRef.on('value', snap => {
+    const msgs = snap.val() || {};
+    renderMessages(msgs);
+  });
 }
 
 function leaveRoom(){
-  if(peer){ peer.destroy(); peer = null; }
-  connections = {}; visitorConn = null;
-  roomCode = null; isCreator = false; aiMode = true;
-  setConn(false);
-  clearError();
+  if(msgListener){ db.ref('rooms/' + roomCode + '/messages').off('value', msgListener); msgListener = null; }
+  if(roomListener){ db.ref('rooms/' + roomCode).off('value', roomListener); roomListener = null; }
+  roomCode = null; isCreator = false; aiMode = true; myUid = null;
   document.getElementById('chatView').style.display = 'none';
   document.getElementById('landing').style.display = 'flex';
   document.getElementById('chat').innerHTML = '';
@@ -468,9 +409,7 @@ function leaveRoom(){
 
 function copyCode(){
   if(!roomCode) return;
-  navigator.clipboard.writeText(roomCode).then(() => {
-    showToast('Copied! Send this to your friend.');
-  });
+  navigator.clipboard.writeText(roomCode).then(() => showToast('Copied!'));
 }
 
 function handleSend(){
@@ -478,31 +417,19 @@ function handleSend(){
   const text = input.value.trim();
   if(!text) return;
 
-  if(isCreator){
-    if(aiMode){
-      addMsg('ai', text);
-      const earned = Math.max(1, Math.floor(30 - text.length * 0.3));
-      points += earned;
-      updateStats();
-      showToast(`+${earned} 🐱 CatPoints`);
-      broadcastMsg({ type: 'aiMsg', text });
-      broadcastState();
-    } else {
-      if(messagesLeft <= 0){ openBuy(); return; }
-      addMsg('user', text);
-      messagesLeft--;
-      updateStats();
-      broadcastMsg({ type: 'userMsg', text });
-      broadcastState();
-    }
-  } else {
+  const role = (isCreator && aiMode) ? 'ai' : 'user';
+  const msgData = { role, text, uid: myUid, ts: Date.now() };
+
+  if(role === 'user'){
     if(messagesLeft <= 0){ openBuy(); return; }
-    addMsg('user', text);
-    messagesLeft--;
-    updateStats();
-    if(visitorConn && visitorConn.open) visitorConn.send({ type: 'userMsg', text });
+    db.ref('rooms/' + roomCode + '/messagesLeft').transaction(v => (v || 0) - 1);
+  } else {
+    const earned = Math.max(1, Math.floor(30 - text.length * 0.3));
+    db.ref('rooms/' + roomCode + '/points').transaction(v => (v || 0) + earned);
+    showToast(`+${earned} 🐱 CatPoints`);
   }
 
+  db.ref('rooms/' + roomCode + '/messages').push(msgData);
   input.value = '';
   input.focus();
 }
@@ -515,37 +442,33 @@ function toggleAIMode(){
   document.getElementById('msgInput').focus();
 }
 
-function broadcastMsg(data){
-  for(const id in connections){
-    if(connections[id].open) connections[id].send(data);
-  }
-}
-function broadcastState(){
-  broadcastMsg({ type: 'state', points, messagesLeft, skin: currentSkin });
-}
-
-function addMsg(role, text){
+function renderMessages(msgs){
   const chat = document.getElementById('chat');
-  const row = document.createElement('div');
-  row.className = `msg-row ${role === 'ai' ? 'ai-row' : 'user-row'}`;
+  chat.innerHTML = '';
+  const keys = Object.keys(msgs).sort((a,b) => (msgs[a].ts||0) - (msgs[b].ts||0));
+  keys.forEach(k => {
+    const m = msgs[k];
+    const row = document.createElement('div');
+    row.className = `msg-row ${m.role === 'ai' ? 'ai-row' : 'user-row'}`;
 
-  const avatar = document.createElement('div');
-  if(role === 'ai'){
-    avatar.className = 'avatar';
-    avatar.innerHTML = '<img src="Logo.png" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" onerror="this.parentElement.classList.add(\'placeholder\');this.parentElement.innerHTML=\'🐱\'">';
-  } else {
-    avatar.className = 'avatar placeholder';
-    avatar.textContent = '👤';
-  }
+    const avatar = document.createElement('div');
+    if(m.role === 'ai'){
+      avatar.className = 'avatar';
+      avatar.innerHTML = '<img src="Logo.png" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" onerror="this.parentElement.classList.add(\'placeholder\');this.parentElement.innerHTML=\'🐱\'">';
+    } else {
+      avatar.className = 'avatar placeholder';
+      avatar.textContent = '👤';
+    }
 
-  const bubble = document.createElement('div');
-  bubble.className = `msg ${role}`;
-  const label = role === 'ai' ? 'CatKOA' : (isCreator ? 'You' : 'Visitor');
-  bubble.innerHTML = `<div class="label">${label}</div>${text.replace(/</g,'&lt;')}`;
+    const bubble = document.createElement('div');
+    bubble.className = `msg ${m.role}`;
+    const label = m.role === 'ai' ? 'CatKOA' : (isCreator ? 'Visitor' : 'You');
+    bubble.innerHTML = `<div class="label">${label}</div>${(m.text||'').replace(/</g,'&lt;')}`;
 
-  row.appendChild(avatar);
-  row.appendChild(bubble);
-  chat.appendChild(row);
+    row.appendChild(avatar);
+    row.appendChild(bubble);
+    chat.appendChild(row);
+  });
   chat.scrollTop = chat.scrollHeight;
 }
 
@@ -567,10 +490,8 @@ function openBuy(){ document.getElementById('buyModal').classList.add('open'); }
 function closeBuy(){ document.getElementById('buyModal').classList.remove('open'); }
 function buyMsgs(amount, cost){
   if(points < cost){ showToast('Not enough CatPoints!'); return; }
-  points -= cost;
-  messagesLeft += amount;
-  updateStats();
-  broadcastState();
+  db.ref('rooms/' + roomCode + '/points').transaction(v => (v||0) - cost);
+  db.ref('rooms/' + roomCode + '/messagesLeft').transaction(v => (v||0) + amount);
   closeBuy();
   showToast(`+${amount} messages!`);
 }
@@ -598,12 +519,12 @@ function applySkin(s){
   if(s.price > points){
     if(!confirm(`Buy "${s.name}" for ${s.price} CatPoints?`)) return;
     if(points < s.price){ showToast('Not enough!'); return; }
-    points -= s.price;
   }
+  if(s.price > 0) db.ref('rooms/' + roomCode + '/points').transaction(v => (v||0) - s.price);
   currentSkin = s.id;
+  db.ref('rooms/' + roomCode + '/skin').set(s.id);
   applySkinCSS(s.id);
   renderSkins();
-  broadcastState();
   showToast(`${s.name} skin applied!`);
 }
 function applySkinCSS(id){
